@@ -181,7 +181,19 @@ function bearing() {
 let idx = 0, loading = 0, fade = null;
 const loader = new THREE.TextureLoader();
 function setBar(p) { $("bar").style.width = p + "%"; }
-function show(i, opts = {}) {
+// Compass heading and camera pitch for each photo, in degrees.
+// Start each stop facing the furniture or sight line that defines the room.
+const arrivals = {
+  living: [7,-21], nook: [180,-13], dining: [75,-23], kitchen: [0,-15],
+  masterbed: [227,-17], masterbath: [95,-17], walkin: [90,-10],
+  bedroom2: [121,-18], office: [113,-15], guesttoilet: [165,-21],
+  dirtykitchen: [145,-16], store: [270,-24], wc: [261,-46], utility: [299,-39],
+  hall: [90,-5], lobby: [0,-10], corridor: [180,-10], porch: [268,-6],
+  driveway: [165,-6], northpath: [110,-5], eastyard: [270,4],
+  guardhouse: [10,-29], bathhouse: [150,-41], roof: [215,-18]
+};
+function show(i) {
+  if (fade) finishFade();
   idx = (i + PANOS.length) % PANOS.length;
   const p = PANOS[idx];
   const token = ++loading;
@@ -192,13 +204,22 @@ function show(i, opts = {}) {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (PHONE) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
+    const [heading, pitch] = arrivals[p.id] || [0, 0];
+    const previous = new THREE.Quaternion().setFromEuler(new THREE.Euler(view.pitch, view.yaw, 0, "YXZ"));
+    view.yaw = -heading * Math.PI / 180;
+    view.pitch = pitch * Math.PI / 180;
+    view.vyaw = view.vpitch = 0;
+    // Freeze the departing view under the new camera during the dissolve.
+    const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(view.pitch, view.yaw, 0, "YXZ"));
+    front.quaternion.premultiply(target.multiply(previous.invert()));
+    back.rotation.set(0, -Math.PI / 2, 0);
     back.material.map = tex;
     back.material.opacity = front.material.map && !REDUCED ? 0 : 1;
     back.material.needsUpdate = true;
     back.visible = true;
-    fade = { t0: performance.now(), dur: front.material.map && !REDUCED ? 320 : 0 };
+    fade = { index: idx, t0: performance.now(), dur: front.material.map && !REDUCED ? 320 : 0 };
     setBar(100);
-    setTimeout(() => setBar(0), 350);
+    setTimeout(() => { if (token === loading) setBar(0); }, 350);
     prefetch(idx + 1);
   }, undefined, () => {
     if (token !== loading) return;
@@ -216,6 +237,7 @@ function finishFade() {
   if (old && old !== front.material.map) old.dispose();
   back.material.map = null;
   front.material.opacity = 1;
+  stage.dataset.photo = String(fade.index);
   fade = null;
 }
 const warmed = new Set();
